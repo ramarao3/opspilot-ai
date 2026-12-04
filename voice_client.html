@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OpsPilot Voice</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 14px; background: #0d1728; color: #e8eef8;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.shell {
+  min-height: 150px; display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 17px 18px; background: linear-gradient(145deg,#101c31,#11192b);
+  border: 1px solid #263953; border-radius: 14px;
+}
+.identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.orb {
+  width: 56px; height: 56px; flex: 0 0 56px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 35% 30%,#60a5fa,#2563eb 55%,#4338ca);
+  box-shadow: 0 0 0 7px rgba(37,99,235,.10), 0 10px 30px rgba(37,99,235,.25);
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.orb::after { content:""; width: 13px; height: 13px; border-radius:50%; background:#fff; opacity:.94; }
+.orb.active { transform: scale(1.04); box-shadow: 0 0 0 9px rgba(37,99,235,.13), 0 0 34px rgba(59,130,246,.35); }
+.eyebrow { color:#7190bd; font-size:10px; letter-spacing:.12em; text-transform:uppercase; font-weight:800; }
+.title { color:#f8fafc; font-size:16px; font-weight:720; margin-top:3px; }
+.copy { color:#8291a8; font-size:12px; margin-top:3px; white-space:normal; }
+.controls { display:flex; align-items:center; gap:9px; flex-wrap:wrap; justify-content:flex-end; }
+button {
+  height: 38px; padding: 0 15px; border-radius: 10px; border: 1px solid #33445e;
+  background:#172238; color:#e8eef8; font: inherit; font-size:12px; font-weight:700; cursor:pointer;
+}
+button.primary { background:#2563eb; border-color:#3b82f6; color:white; }
+button:hover { filter:brightness(1.1); }
+button:disabled { cursor:not-allowed; opacity:.45; }
+.status { display:flex; align-items:center; gap:7px; color:#8291a8; font-size:11px; margin-top:8px; }
+.status-dot { width:7px; height:7px; border-radius:50%; background:#64748b; }
+.status-dot.live { background:#22c55e; box-shadow:0 0 8px rgba(34,197,94,.7); }
+@media(max-width:620px) {
+  .shell { align-items:flex-start; flex-direction:column; }
+  .controls { width:100%; justify-content:flex-start; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="identity">
+    <div id="orb" class="orb"></div>
+    <div>
+      <div class="eyebrow">Gemini Live</div>
+      <div id="title" class="title">Ready to listen</div>
+      <div id="copy" class="copy">Start a session, then speak naturally about incident INC-001.</div>
+      <div class="status"><span id="statusDot" class="status-dot"></span><span id="status">Disconnected</span></div>
+    </div>
+  </div>
+  <div class="controls">
+    <button id="start" class="primary" type="button">Start voice</button>
+    <button id="stop" type="button" disabled>End session</button>
+  </div>
+</div>
+<script>
+let ws = null;
+let audioContext = null;
+let micStream = null;
+let source = null;
+let processor = null;
+let silentGain = null;
+let playbackContext = null;
+let playbackTime = 0;
+
+const startButton = document.getElementById("start");
+const stopButton = document.getElementById("stop");
+const statusEl = document.getElementById("status");
+const statusDot = document.getElementById("statusDot");
+const titleEl = document.getElementById("title");
+const copyEl = document.getElementById("copy");
+const orb = document.getElementById("orb");
+
+function setState(title, copy, status, live) {
+  titleEl.textContent = title;
+  copyEl.textContent = copy;
+  statusEl.textContent = status;
+  statusDot.classList.toggle("live", live);
+  orb.classList.toggle("active", live);
+}
+
+async function stopSession() {
+  if (processor) { processor.disconnect(); processor = null; }
+  if (source) { source.disconnect(); source = null; }
+  if (silentGain) { silentGain.disconnect(); silentGain = null; }
+  if (micStream) { micStream.getTracks().forEach(track => track.stop()); micStream = null; }
+  if (audioContext) { await audioContext.close(); audioContext = null; }
+  if (playbackContext) { await playbackContext.close(); playbackContext = null; }
+  if (ws && ws.readyState <= WebSocket.OPEN) { ws.close(); }
+  ws = null;
+  playbackTime = 0;
+  startButton.disabled = false;
+  stopButton.disabled = true;
+  setState("Ready to listen", "Start a session, then speak naturally about incident INC-001.", "Disconnected", false);
+}
+
+startButton.addEventListener("click", async () => {
+  if (ws && ws.readyState === WebSocket.OPEN) return;
+  startButton.disabled = true;
+  setState("Connecting…", "Establishing a secure Gemini Live session.", "Connecting", false);
+
+  ws = new WebSocket("ws://127.0.0.1:8000/ws/voice");
+  ws.binaryType = "arraybuffer";
+
+  ws.onopen = async () => {
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
+      });
+      audioContext = new AudioContext({ sampleRate: 16000 });
+      playbackContext = new AudioContext({ sampleRate: 24000 });
+      source = audioContext.createMediaStreamSource(micStream);
+      processor = audioContext.createScriptProcessor(2048, 1, 1);
+      silentGain = audioContext.createGain();
+      silentGain.gain.value = 0;
+
+      processor.onaudioprocess = event => {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        const input = event.inputBuffer.getChannelData(0);
+        const pcm = new Int16Array(input.length);
+        for (let i = 0; i < input.length; i++) {
+          const sample = Math.max(-1, Math.min(1, input[i]));
+          pcm[i] = sample < 0 ? sample * 32768 : sample * 32767;
+        }
+        ws.send(pcm.buffer);
+      };
+
+      source.connect(processor);
+      processor.connect(silentGain);
+      silentGain.connect(audioContext.destination);
+      stopButton.disabled = false;
+      setState("Listening", "Speak naturally. OpsPilot will respond through Gemini Live.", "Microphone active", true);
+    } catch (error) {
+      setState("Microphone unavailable", error.message, "Permission or device error", false);
+      await stopSession();
+    }
+  };
+
+  ws.onmessage = async event => {
+    if (typeof event.data === "string") {
+      let message;
+      try { message = JSON.parse(event.data); } catch { return; }
+      if (message.type === "connected") {
+        setState("Listening", "Speak naturally. OpsPilot will respond through Gemini Live.", "Gemini Live connected", true);
+      } else if (message.type === "interrupted") {
+        playbackTime = playbackContext ? playbackContext.currentTime : 0;
+      } else if (message.type === "error") {
+        setState("Session error", message.message || "Voice session encountered an error.", "Error", false);
+      }
+      return;
+    }
+
+    if (!playbackContext) return;
+    const pcm = new Int16Array(event.data);
+    const samples = new Float32Array(pcm.length);
+    for (let i = 0; i < pcm.length; i++) samples[i] = pcm[i] / 32768;
+    const buffer = playbackContext.createBuffer(1, samples.length, 24000);
+    buffer.copyToChannel(samples, 0);
+    const node = playbackContext.createBufferSource();
+    node.buffer = buffer;
+    node.connect(playbackContext.destination);
+    playbackTime = Math.max(playbackTime, playbackContext.currentTime);
+    node.start(playbackTime);
+    playbackTime += buffer.duration;
+  };
+
+  ws.onerror = () => setState("Connection error", "Could not reach the OpsPilot voice backend.", "WebSocket error", false);
+  ws.onclose = () => {
+    if (!stopButton.disabled) {
+      setState("Session ended", "Start another session when you are ready.", "Disconnected", false);
+      startButton.disabled = false;
+      stopButton.disabled = true;
+    }
+  };
+});
+
+stopButton.addEventListener("click", stopSession);
+</script>
+</body>
+</html>
