@@ -1,0 +1,32 @@
+# Git
+.git
+
+# Python virtual environments
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# SQLite databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Backup files
+*backup*
+
+# Logs
+*.log
+
+# Test and IDE files
+.pytest_cache/
+.vscode/
