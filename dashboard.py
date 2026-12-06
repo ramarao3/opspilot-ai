@@ -16,7 +16,7 @@ st.set_page_config(
 )
 
 INCIDENT_ID = "INC-001"
-VOICE_UI_URL = "http://127.0.0.1:8000/voice"
+VOICE_UI_URL = "/voice"
 
 st.markdown(
     """
