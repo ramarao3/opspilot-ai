@@ -1,4 +1,5 @@
 """OpsPilot AI v2 local demo dashboard. No changes to the v1 dashboard."""
+import os
 import html
 import streamlit as st
 import streamlit.components.v1 as components
@@ -10,7 +11,7 @@ import session_security_v2 as security
 from runbook_retriever import RunbookRetriever
 
 st.set_page_config(page_title="OpsPilot AI v2", page_icon="🎙️", layout="wide", initial_sidebar_state="collapsed")
-VOICE_URL = "/voice"
+VOICE_URL = os.getenv("OPSPILOT_VOICE_URL", "http://127.0.0.1:8000/voice")
 bridge = SharedIncidentBridge()
 bridge.initialize_missing()
 if 'opspilot_session' not in st.session_state:
