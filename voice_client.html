@@ -107,7 +107,7 @@ startButton.addEventListener("click", async () => {
   startButton.disabled = true;
   setState("Connecting…", "Establishing a secure Gemini Live session.", "Connecting", false);
 
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/voice`);
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/voice${location.search}`);
   ws.binaryType = "arraybuffer";
 
   ws.onopen = async () => {
