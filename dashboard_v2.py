@@ -10,7 +10,7 @@ import session_security_v2 as security
 from runbook_retriever import RunbookRetriever
 
 st.set_page_config(page_title="OpsPilot AI v2", page_icon="🎙️", layout="wide", initial_sidebar_state="collapsed")
-VOICE_URL = "http://127.0.0.1:8000/voice"
+VOICE_URL = "/voice"
 bridge = SharedIncidentBridge()
 bridge.initialize_missing()
 if 'opspilot_session' not in st.session_state:
