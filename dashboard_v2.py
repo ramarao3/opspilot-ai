@@ -117,30 +117,28 @@ OPTIONS = {
     'INC-003': 'INC-003 · checkout-api · Database connections',
 }
 st.markdown('<div class="op-eyebrow" style="margin:8px 0 8px">Incident command center</div>', unsafe_allow_html=True)
-selected = st.selectbox('Active incident', list(OPTIONS), format_func=lambda k: OPTIONS[k], key='v2_incident')
-
+# Native Streamlit selectbox popovers can ignore custom CSS. Use three
+# accessible native buttons styled by the existing dark button theme instead.
+if 'v2_incident' not in st.session_state or st.session_state.v2_incident not in OPTIONS:
+    st.session_state.v2_incident = 'INC-001'
 
 @st.fragment(run_every='3s')
-def fleet_overview(active_incident):
-    """Read-only status overview; selecting incidents still uses the dropdown."""
-    cols = st.columns(3, gap='small')
+def incident_selector():
     names = {'INC-001': 'Payment service', 'INC-002': 'Order worker', 'INC-003': 'Checkout API'}
+    cols = st.columns(3, gap='small')
     for col, incident_id in zip(cols, OPTIONS):
         state = bridge.view_for_dashboard(incident_id)
         status = state['status']
-        tone = ('op-fleet-healthy' if status == 'HEALTHY' else
-                'op-fleet-degraded' if status == 'DEGRADED' else 'op-fleet-other')
-        active = ' op-fleet-selected' if incident_id == active_incident else ''
         with col:
-            st.markdown(
-                f'<div class="op-fleet{active}">'
-                f'<div class="op-fleet-name">{esc(names[incident_id])}</div>'
-                f'<div class="op-fleet-id">{esc(incident_id)}</div>'
-                f'<div class="op-fleet-status {tone}">● {esc(status)}</div></div>',
-                unsafe_allow_html=True)
+            st.caption(f"{incident_id} · {status}")
+            if st.button(names[incident_id], key=f'select_{incident_id}',
+                         type='primary' if st.session_state.v2_incident == incident_id else 'secondary',
+                         use_container_width=True):
+                st.session_state.v2_incident = incident_id
+                st.rerun(scope='app')
 
-
-fleet_overview(selected)
+incident_selector()
+selected = st.session_state.v2_incident
 left, right = st.columns([1.6, 1], gap='large')
 with left:
     # voice_client.html draws the single Gemini Live card.
