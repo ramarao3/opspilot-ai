@@ -58,6 +58,42 @@ div.stButton button p,div.stButton button span {color:inherit!important}
 [data-baseweb="popover"] [role="option"] * {color:#f8fafc!important}
 [data-baseweb="popover"] [role="option"]:hover {background:#1c3455!important}
 iframe,[data-testid="stIFrame"] {border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:0!important}
+
+/* Agent console: unified incident selector and BaseWeb dropdown portal */
+[data-testid="stSelectbox"] [data-baseweb="select"],
+[data-testid="stSelectbox"] [data-baseweb="select"] > div,
+[data-testid="stSelectbox"] [role="combobox"] {
+  background:#101d31!important;color:#f8fafc!important;
+  border-color:#293c58!important;border-radius:12px!important;
+  box-shadow:none!important;
+}
+[data-testid="stSelectbox"] [data-baseweb="select"] *,
+[data-testid="stSelectbox"] [role="combobox"] * {
+  color:#f8fafc!important;-webkit-text-fill-color:#f8fafc!important;
+}
+[data-testid="stSelectbox"] [data-baseweb="select"] svg {fill:#9aafca!important;}
+[data-baseweb="popover"] [role="listbox"],
+[data-baseweb="popover"] [data-baseweb="menu"],
+[data-baseweb="popover"] ul,
+[data-baseweb="popover"] [role="option"],
+[data-baseweb="popover"] li {
+  background:#101d31!important;color:#f8fafc!important;
+  border-color:#293c58!important;
+}
+[data-baseweb="popover"] [role="option"] *,
+[data-baseweb="popover"] li * {color:#f8fafc!important;-webkit-text-fill-color:#f8fafc!important;}
+[data-baseweb="popover"] [role="option"]:hover,
+[data-baseweb="popover"] [aria-selected="true"],
+[data-baseweb="popover"] li:hover {background:#1c3455!important;}
+/* Compact incident fleet overview; read-only and refreshable */
+.op-fleet {background:#101d31;border:1px solid #293c58;border-radius:13px;
+ padding:12px 15px;margin-bottom:10px;min-height:82px;}
+.op-fleet-selected {border-color:#76adff;box-shadow:inset 0 0 0 1px #4275bd;}
+.op-fleet-name {font-size:13px;font-weight:700;color:#f8fafc;}
+.op-fleet-id {font-size:11px;color:#9aafca;margin-top:3px;}
+.op-fleet-status {font-size:11px;font-weight:750;margin-top:7px;}
+.op-fleet-healthy {color:#6ee7b7;}.op-fleet-degraded {color:#fda4af;}
+.op-fleet-other {color:#fde68a;}
 </style>
 ''', unsafe_allow_html=True)
 
@@ -80,7 +116,31 @@ OPTIONS = {
     'INC-002': 'INC-002 · order-worker · Memory pressure',
     'INC-003': 'INC-003 · checkout-api · Database connections',
 }
-selected = st.selectbox('Incident context', list(OPTIONS), format_func=lambda k: OPTIONS[k], key='v2_incident')
+st.markdown('<div class="op-eyebrow" style="margin:8px 0 8px">Incident command center</div>', unsafe_allow_html=True)
+selected = st.selectbox('Active incident', list(OPTIONS), format_func=lambda k: OPTIONS[k], key='v2_incident')
+
+
+@st.fragment(run_every='3s')
+def fleet_overview(active_incident):
+    """Read-only status overview; selecting incidents still uses the dropdown."""
+    cols = st.columns(3, gap='small')
+    names = {'INC-001': 'Payment service', 'INC-002': 'Order worker', 'INC-003': 'Checkout API'}
+    for col, incident_id in zip(cols, OPTIONS):
+        state = bridge.view_for_dashboard(incident_id)
+        status = state['status']
+        tone = ('op-fleet-healthy' if status == 'HEALTHY' else
+                'op-fleet-degraded' if status == 'DEGRADED' else 'op-fleet-other')
+        active = ' op-fleet-selected' if incident_id == active_incident else ''
+        with col:
+            st.markdown(
+                f'<div class="op-fleet{active}">'
+                f'<div class="op-fleet-name">{esc(names[incident_id])}</div>'
+                f'<div class="op-fleet-id">{esc(incident_id)}</div>'
+                f'<div class="op-fleet-status {tone}">● {esc(status)}</div></div>',
+                unsafe_allow_html=True)
+
+
+fleet_overview(selected)
 left, right = st.columns([1.6, 1], gap='large')
 with left:
     # voice_client.html draws the single Gemini Live card.
