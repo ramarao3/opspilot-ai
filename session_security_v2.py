@@ -13,6 +13,15 @@ from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent / 'opspilot_v2_session_ownership.db'
 
+import os
+
+print(
+    f"SESSION DB: path={DB_PATH}, "
+    f"pid={os.getpid()}, "
+    f"hostname={os.environ.get('HOSTNAME', 'unknown')}",
+    flush=True
+)
+
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
@@ -44,6 +53,10 @@ def create_session(verified_principal, db_path=DB_PATH):
     with _connect(db_path) as db:
         db.execute('INSERT INTO owned_sessions VALUES (?, ?, ?, NULL)',
                    (session_id, verified_principal, _now()))
+    print(
+        f"Session created: db={DB_PATH}, pid={os.getpid()}",
+        flush=True
+    )
     return session_id
 
 
