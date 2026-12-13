@@ -64,6 +64,12 @@ def valid_session(token):
     security.initialize()
     with sqlite3.connect(str(security.DB_PATH), timeout=10) as conn:
         row = conn.execute('SELECT closed_at FROM owned_sessions WHERE session_id=?', (token,)).fetchone()
+    print(
+        f"Session validation: token_present={bool(token)}, "
+        f"record_found={row is not None}, "
+        f"session_active={bool(row and row[0] is None)}",
+        flush=True
+    )
     return bool(row and row[0] is None)
 
 
