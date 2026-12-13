@@ -214,6 +214,10 @@ async def gemini_to_browser(websocket, session, bridge, retriever, watcher_tasks
 async def voice_websocket(websocket: WebSocket):
     token = websocket.query_params.get('session_token', '')
     if not valid_session(token):
+        print(
+            "WebSocket rejected: session validation failed",
+            flush=True
+        )
         await websocket.close(code=1008)
         return
     await websocket.accept()
